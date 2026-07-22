@@ -191,7 +191,10 @@ impl MethodResponse {
 			Ok(_) => {
 				// Safety - serde_json does not emit invalid UTF-8.
 				let result = unsafe { String::from_utf8_unchecked(writer.into_bytes()) };
-				let json = RawValue::from_string(result).expect("Valid JSON String; qed");
+				// Safety - `result` is the output of `serde_json::to_writer` above: a single
+				// well-formed JSON value with no surrounding whitespace. Skips the O(n)
+				// validating re-parse that `RawValue::from_string` would perform.
+				let json = unsafe { RawValue::from_string_unchecked(result) };
 
 				Self { json, success_or_error, kind, on_close: rp.on_exit, extensions: Extensions::new() }
 			}
@@ -370,7 +373,10 @@ impl BatchResponseBuilder {
 		} else {
 			self.result.pop();
 			self.result.push(']');
-			let json = RawValue::from_string(self.result).expect("BatchResponse builds a valid JSON String; qed");
+			// Safety - `result` is `[` + well-formed `RawValue`s joined by `,` + `]`: a single
+			// well-formed JSON array with no surrounding whitespace (the empty case is handled
+			// above). Skips the O(n) validating re-parse of `RawValue::from_string`.
+			let json = unsafe { RawValue::from_string_unchecked(self.result) };
 			BatchResponse { json, extensions: self.extensions }
 		}
 	}
